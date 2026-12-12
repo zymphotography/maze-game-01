@@ -1,0 +1,1627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Cartographer's Descent — a lantern-lit maze</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Descend through procedurally generated maze depths by lantern light. Find the golden key, gather chart-stars, chart the fog, and escape through the portal. Fully offline, single file.">
+<style>
+  :root{
+    --accent:#e8b64c;
+    --accent2:#7ee2a8;
+    --ink:#0a0e13;
+    --panel:rgba(16,22,30,.82);
+    --panel2:rgba(24,33,45,.78);
+    --line:rgba(232,182,76,.28);
+    --text:#f2ead8;
+    --muted:#b9b2a0;
+    --gold:#e8b64c;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0}
+  body{
+    font-family:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(1100px 600px at 18% -10%, rgba(232,182,76,.16), transparent 60%),
+      radial-gradient(900px 700px at 105% 110%, rgba(64,140,120,.20), transparent 60%),
+      radial-gradient(700px 500px at 85% -20%, rgba(90,70,160,.18), transparent 60%),
+      linear-gradient(160deg,#0d141d 0%,#0a0e13 55%,#070a0f 100%);
+    overflow:hidden;
+    display:flex;flex-direction:column;
+  }
+  /* ---------- header ---------- */
+  header{
+    flex:0 0 auto;display:flex;align-items:center;gap:14px;
+    padding:8px 18px 7px;
+    border-bottom:1px solid rgba(232,182,76,.18);
+    background:linear-gradient(180deg,rgba(20,28,40,.75),rgba(12,17,25,.55));
+  }
+  .lantern-badge{
+    width:34px;height:34px;flex:0 0 auto;border-radius:10px;
+    display:grid;place-items:center;font-size:19px;color:#1a1206;
+    background:radial-gradient(circle at 50% 42%,#ffe9a8,#e8b64c 58%,#9a6f1e);
+    box-shadow:0 0 18px rgba(232,182,76,.55), inset 0 0 0 2px rgba(60,40,8,.45);
+  }
+  header h1{
+    margin:0;font-family:Georgia,"Times New Roman",serif;font-weight:700;
+    font-size:clamp(17px,2.2vw,24px);letter-spacing:.04em;line-height:1.05;
+    color:#f7ecd2;text-shadow:0 2px 14px rgba(0,0,0,.6);
+    white-space:nowrap;
+  }
+  header h1 .thin{color:var(--gold);font-style:italic;font-weight:400}
+  header .tag{margin-left:auto;text-align:right;font-size:12px;color:var(--muted);line-height:1.35}
+  header .tag b{color:var(--text);font-weight:600}
+  /* ---------- layout ---------- */
+  main{flex:1 1 auto;display:flex;gap:14px;padding:14px;min-height:0}
+  #stage{
+    position:relative;flex:1 1 auto;min-width:0;border-radius:18px;overflow:hidden;
+    border:1px solid rgba(232,182,76,.30);
+    box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.04), 0 0 44px rgba(232,182,76,.07);
+    background:#0c1219;
+  }
+  #game{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:pointer}
+  #stage::after{ /* vignette */
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:3;
+    background:radial-gradient(120% 95% at 50% 46%, transparent 58%, rgba(2,5,9,.55) 100%);
+  }
+  /* ---------- side panel ---------- */
+  aside{
+    flex:0 0 312px;display:flex;flex-direction:column;gap:11px;min-height:0;overflow-y:auto;
+    padding-right:2px;scrollbar-width:thin;scrollbar-color:rgba(232,182,76,.4) transparent;
+  }
+  .card{
+    background:linear-gradient(165deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:16px;padding:12px 14px;
+    box-shadow:0 14px 34px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .card h2{
+    margin:0 0 9px;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);
+    display:flex;align-items:center;gap:8px;font-weight:700;
+  }
+  .card h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  #depthName{font-family:Georgia,serif;font-size:19px;line-height:1.15;color:#f7ecd2}
+  #depthSub{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.45}
+  #minimapWrap{position:relative;border-radius:12px;overflow:hidden;border:1px solid rgba(120,90,40,.55);
+    box-shadow:inset 0 0 26px rgba(60,40,10,.35), 0 6px 18px rgba(0,0,0,.4)}
+  #minimap{display:block;width:100%;height:auto;max-height:38vh}
+  .legend{display:flex;gap:13px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;box-shadow:0 0 6px currentColor}
+  .hud{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .stat{background:rgba(8,12,18,.55);border:1px solid rgba(255,255,255,.07);border-radius:11px;padding:7px 9px 6px}
+  .stat .k{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .stat .v{font-size:19px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;color:#fdf6e3}
+  .stat .v small{font-size:12px;color:var(--muted);font-weight:600}
+  .stat.wide{grid-column:span 2}
+  #keyPill{
+    display:flex;align-items:center;gap:8px;margin-top:9px;padding:8px 11px;border-radius:11px;
+    font-size:13px;font-weight:600;border:1px dashed rgba(232,182,76,.45);color:#e9d9ae;background:rgba(232,182,76,.07);
+    transition:all .35s;
+  }
+  #keyPill.have{border-style:solid;background:rgba(232,182,76,.20);color:#ffe9a8;box-shadow:0 0 16px rgba(232,182,76,.25)}
+  #keyPill .key-ico{font-size:17px;filter:drop-shadow(0 0 5px rgba(232,182,76,.8))}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap}
+  button{
+    font:inherit;cursor:pointer;border-radius:11px;border:1px solid rgba(232,182,76,.4);
+    background:linear-gradient(180deg,rgba(52,64,84,.9),rgba(30,40,56,.9));color:var(--text);
+    padding:9px 13px;font-size:13.5px;font-weight:600;transition:transform .08s, box-shadow .15s, background .15s;
+  }
+  button:hover{box-shadow:0 4px 16px rgba(0,0,0,.45),0 0 0 1px rgba(232,182,76,.25);transform:translateY(-1px)}
+  button:active{transform:translateY(1px)}
+  button.primary{
+    background:linear-gradient(180deg,#f4cd72,#d99b2e);color:#2a1c05;border-color:#ffe1a0;
+    box-shadow:0 6px 20px rgba(217,155,46,.35);
+  }
+  button.primary:hover{box-shadow:0 8px 26px rgba(217,155,46,.5)}
+  button.ghost{background:transparent;border-color:rgba(255,255,255,.16);color:var(--muted)}
+  .btnrow button{flex:1 1 auto}
+  .help{font-size:12.5px;line-height:1.75;color:var(--muted)}
+  .help b{color:var(--text)}
+  kbd{
+    display:inline-block;min-width:20px;text-align:center;padding:0 5px;border-radius:5px;
+    background:#1c2736;border:1px solid rgba(255,255,255,.22);border-bottom-width:2px;
+    font-family:inherit;font-size:11px;color:#fdf6e3;font-weight:700;
+  }
+  /* ---------- overlays ---------- */
+  .overlay{
+    position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;
+    padding:20px;background:radial-gradient(90% 90% at 50% 45%, rgba(6,10,16,.28), rgba(4,7,11,.72));
+  }
+  .overlay[hidden]{display:none}
+  .sheet{
+    max-width:560px;width:100%;max-height:100%;overflow-y:auto;text-align:center;
+    background:linear-gradient(170deg,rgba(26,36,52,.94),rgba(13,19,29,.96));
+    border:1px solid rgba(232,182,76,.5);border-radius:20px;padding:26px 34px 24px;
+    box-shadow:0 30px 80px rgba(0,0,0,.7), 0 0 60px rgba(232,182,76,.12), inset 0 1px 0 rgba(255,255,255,.08);
+    animation:rise .45s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+  .sheet .eyebrow{font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--gold);font-weight:700}
+  .sheet h2{
+    margin:8px 0 4px;font-family:Georgia,"Times New Roman",serif;font-size:clamp(30px,4.6vw,44px);
+    line-height:1.08;color:#f9efd6;text-shadow:0 3px 22px rgba(0,0,0,.6);
+  }
+  .sheet h2 em{color:var(--gold)}
+  .sheet p{margin:10px auto 0;max-width:46ch;color:#d8d0ba;font-size:14.5px;line-height:1.6}
+  .rules{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:18px 0 4px;text-align:left}
+  .rule{background:rgba(8,12,18,.55);border:1px solid rgba(255,255,255,.08);border-radius:13px;padding:11px 12px}
+  .rule .ico{font-size:21px;line-height:1}
+  .rule b{display:block;margin:6px 0 3px;font-size:13px;color:#fdf6e3}
+  .rule span{font-size:12px;color:var(--muted);line-height:1.5;display:block}
+  .sheet .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+  .sheet .actions button{padding:12px 24px;font-size:15px;border-radius:13px}
+  .sheet .fineprint{margin-top:14px;font-size:12px;color:var(--muted)}
+  .rating{font-size:42px;letter-spacing:8px;line-height:1.1;margin:6px 0 2px;color:#3d4657}
+  .rating .on{color:var(--gold);text-shadow:0 0 18px rgba(232,182,76,.75)}
+  .winstats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:16px 0 2px}
+  .winstats .stat .v{font-size:21px}
+  /* ---------- toast + dpad ---------- */
+  #toast{
+    position:absolute;top:16px;left:50%;transform:translate(-50%,-8px);z-index:5;
+    background:rgba(10,15,22,.88);border:1px solid rgba(232,182,76,.55);color:#ffe9a8;
+    padding:9px 18px;border-radius:999px;font-size:14px;font-weight:600;pointer-events:none;
+    opacity:0;transition:opacity .25s, transform .25s;box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  #dpad{
+    position:absolute;right:16px;bottom:16px;z-index:4;
+    display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(2,46px);gap:5px;
+    opacity:.92;
+  }
+  #dpad button{
+    padding:0;font-size:18px;border-radius:13px;color:#ffe9a8;
+    background:rgba(12,18,27,.72);border:1px solid rgba(232,182,76,.4);backdrop-filter:blur(3px);
+    display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;
+  }
+  #dpad button:active{background:rgba(232,182,76,.4);color:#fff}
+  #dpad .blank{visibility:hidden}
+  #objective{
+    position:absolute;left:16px;bottom:16px;z-index:4;pointer-events:none;
+    background:rgba(10,15,22,.50);border:1px solid rgba(255,255,255,.08);border-radius:10px;
+    padding:5px 10px;font-size:12px;color:rgba(233,226,205,.92);backdrop-filter:blur(3px);max-width:46%;
+  }
+  #objective b{color:var(--gold)}
+  @media (max-width:900px){
+    aside{flex-basis:250px}
+    header .tag{display:none}
+    .rules{grid-template-columns:1fr}
+  }
+  @media (max-height:560px){
+    header{padding:5px 14px}
+    main{padding:10px;gap:10px}
+    #minimap{max-height:30vh}
+    .help-card{display:none}
+    #dpad{grid-template-columns:repeat(3,38px);grid-template-rows:repeat(2,38px)}
+    .sheet{padding:18px 24px}
+    .rules{display:none}
+  }
+  /* mouse/trackpad users walk with keys or clicks — keep the maze clear */
+  @media (hover:hover) and (pointer:fine){
+    #dpad{display:none}
+  }
+  /* short desktop windows (e.g. 1280x720): compact the side panel so the
+     whole button row + help fit without scrolling the aside */
+  @media (min-width:761px) and (max-height:840px){
+    header{padding:5px 16px 4px}
+    .lantern-badge{width:28px;height:28px;font-size:16px;border-radius:8px}
+    main{padding:10px;gap:10px}
+    aside{gap:7px}
+    .card{padding:8px 11px;border-radius:13px}
+    .card h2{margin-bottom:5px;font-size:10px}
+    #depthName{font-size:15.5px}
+    #depthSub{font-size:11px;margin-top:1px;line-height:1.35}
+    #minimapWrap{background:linear-gradient(160deg,#e2d0a2,#cbb27c)}
+    #minimap{width:auto;max-width:100%;max-height:118px;margin:0 auto}
+    .legend{margin-top:5px;font-size:10.5px;gap:9px;flex-wrap:nowrap;white-space:nowrap}
+    .hud{grid-template-columns:repeat(5,1fr);gap:5px}
+    .stat{padding:5px 6px 4px;border-radius:9px}
+    .stat .k{font-size:8.5px;letter-spacing:.1em}
+    .stat .v{font-size:16px}
+    .stat.wide{grid-column:auto}
+    #keyPill{margin-top:6px;padding:6px 9px;font-size:12px}
+    #keyPill .key-ico{font-size:14px}
+    .btnrow{gap:6px}
+    .btnrow+.btnrow{margin-top:6px!important}
+    .btnrow button{padding:7px 8px;font-size:12.5px;border-radius:9px}
+    .help{font-size:11.5px;line-height:1.55}
+  }
+  /* phones / narrow windows: stack stage over the side panel */
+  @media (max-width:760px){
+    header{padding:7px 12px 6px;gap:10px}
+    header h1{font-size:18px;white-space:normal}
+    .lantern-badge{width:30px;height:30px;font-size:17px}
+    main{flex-direction:column;padding:10px;gap:10px;overflow-y:auto}
+    #stage{flex:0 0 58vh;min-height:340px}
+    aside{flex:0 0 auto;width:100%;overflow:visible;padding-right:0}
+    #minimap{max-height:none}
+    .overlay{padding:12px}
+    .sheet{padding:16px 16px 14px}
+    .sheet .eyebrow{font-size:10px}
+    .sheet h2{font-size:29px;margin:6px 0 2px}
+    .sheet p{font-size:13px;margin-top:7px;line-height:1.5}
+    .rules{grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0 2px}
+    .rule{padding:7px 7px}
+    .rule .ico{font-size:15px}
+    .rule b{font-size:11px;margin:4px 0 2px}
+    .rule span{font-size:10px;line-height:1.35}
+    .sheet .actions{margin-top:14px}
+    .sheet .actions button{padding:10px 18px;font-size:14px}
+    .sheet .fineprint{margin-top:10px;font-size:11px}
+    .winstats{gap:6px}
+    .winstats .stat .v{font-size:17px}
+    #objective{max-width:62%;left:10px;bottom:10px}
+    #dpad{right:10px;bottom:10px;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(2,42px)}
+    #toast{white-space:normal;text-align:center;max-width:92%;font-size:13px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="lantern-badge" aria-hidden="true">✦</div>
+  <h1>The Cartographer's <span class="thin">Descent</span></h1>
+  <div class="tag"><b id="headDepth">Depth I</b> · <span id="headPlace">Mosslight Hollow</span><br>
+  <span id="headSeed">seed —</span> · fully offline</div>
+</header>
+
+<main>
+  <section id="stage" aria-label="Maze">
+    <canvas id="game"></canvas>
+    <div id="toast" role="status"></div>
+    <div id="objective">Find the <b>golden key</b>, then escape through the portal.</div>
+
+    <div id="dpad" aria-label="Touch controls">
+      <span class="blank"></span><button data-dir="0" aria-label="Move up">▲</button><span class="blank"></span>
+      <button data-dir="3" aria-label="Move left">◀</button><button data-dir="2" aria-label="Move down">▼</button><button data-dir="1" aria-label="Move right">▶</button>
+    </div>
+
+    <!-- Title -->
+    <div class="overlay" id="ovTitle">
+      <div class="sheet">
+        <div class="eyebrow">A lantern-lit maze descent</div>
+        <h2>Chart the dark,<br><em>depth by depth.</em></h2>
+        <p>You are the last cartographer of the Hollow. Every depth below is unmapped —
+           carry your lantern in, draw the map as you walk, and find your way out.</p>
+        <div class="rules">
+          <div class="rule"><div class="ico">🗝️</div><b>Steal the key</b><span>The portal is sealed. The golden key hides somewhere in the maze.</span></div>
+          <div class="rule"><div class="ico">★</div><b>Gather chart-stars</b><span>Optional, but each star is +100 and lifts your rating.</span></div>
+          <div class="rule"><div class="ico">🧭</div><b>Trust your map</b><span>The parchment fills in as you explore. Click charted ground to walk there.</span></div>
+        </div>
+        <div class="actions">
+          <button class="primary" id="btnStart">Begin the Descent ↓</button>
+        </div>
+        <div class="fineprint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows · swipe or D-pad · <kbd>P</kbd> pause · <kbd>R</kbd> restart · <kbd>M</kbd> sound</div>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div class="overlay" id="ovPause" hidden>
+      <div class="sheet">
+        <div class="eyebrow">Lantern lowered</div>
+        <h2>Paused</h2>
+        <p>The dark waits politely. Your map, key and stars are exactly where you left them.</p>
+        <div class="actions">
+          <button class="primary" id="btnResume">Resume</button>
+          <button id="btnPauseRestart">Restart depth</button>
+          <button class="ghost" id="btnPauseNew">New run</button>
+        </div>
+        <div class="fineprint"><kbd>Esc</kbd> or <kbd>P</kbd> to resume</div>
+      </div>
+    </div>
+
+    <!-- Win -->
+    <div class="overlay" id="ovWin" hidden>
+      <div class="sheet">
+        <div class="eyebrow" id="winEyebrow">Depth I charted</div>
+        <h2 id="winTitle">The way down opens…</h2>
+        <div class="rating" id="winRating">★★★</div>
+        <div class="winstats">
+          <div class="stat"><div class="k">Time</div><div class="v" id="winTime">0:00</div></div>
+          <div class="stat"><div class="k">Steps</div><div class="v" id="winSteps">0</div></div>
+          <div class="stat"><div class="k">Stars</div><div class="v" id="winStars">0/3</div></div>
+          <div class="stat"><div class="k">Bonus</div><div class="v" id="winBonus">+0</div></div>
+        </div>
+        <p id="winNote">A clean chart. The ink is still wet.</p>
+        <div class="actions">
+          <button class="primary" id="btnNext">Descend deeper ↓</button>
+          <button id="btnReplay">Replay depth</button>
+          <button class="ghost" id="btnWinNew">New run</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Summary / game over -->
+    <div class="overlay" id="ovEnd" hidden>
+      <div class="sheet">
+        <div class="eyebrow">The expedition ends</div>
+        <h2 id="endTitle">You surface, map in hand.</h2>
+        <div class="winstats">
+          <div class="stat"><div class="k">Depths</div><div class="v" id="endDepths">0</div></div>
+          <div class="stat"><div class="k">Score</div><div class="v" id="endScore">0</div></div>
+          <div class="stat"><div class="k">Total time</div><div class="v" id="endTime">0:00</div></div>
+          <div class="stat"><div class="k">Best depth</div><div class="v" id="endBest">—</div></div>
+        </div>
+        <p id="endNote">Every chart you drew stays drawn.</p>
+        <div class="actions">
+          <button class="primary" id="btnAgain">New expedition</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Expedition</h2>
+      <div id="depthName">Depth I — Mosslight Hollow</div>
+      <div id="depthSub">A damp, green dark. Something glitters far below.</div>
+    </div>
+
+    <div class="card">
+      <h2>Your chart</h2>
+      <div id="minimapWrap"><canvas id="minimap" width="560" height="400"></canvas></div>
+      <div class="legend">
+        <span><i class="dot" style="background:#e4572e;color:#e4572e"></i>You</span>
+        <span><i class="dot" style="background:#e8b64c;color:#e8b64c"></i>Key &amp; stars</span>
+        <span><i class="dot" style="background:#2fd4a7;color:#2fd4a7"></i>Portal</span>
+        <span><i class="dot" style="background:#2a3242;color:#2a3242"></i>Uncharted</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Ledger</h2>
+      <div class="hud">
+        <div class="stat"><div class="k">Depth</div><div class="v" id="hudDepth">I</div></div>
+        <div class="stat"><div class="k">Time</div><div class="v" id="hudTime">0:00</div></div>
+        <div class="stat"><div class="k">Steps</div><div class="v" id="hudSteps">0</div></div>
+        <div class="stat"><div class="k">Stars</div><div class="v" id="hudStars">0<small>/3</small></div></div>
+        <div class="stat wide"><div class="k">Score</div><div class="v" id="hudScore">0</div></div>
+      </div>
+      <div id="keyPill"><span class="key-ico">🗝️</span><span id="keyText">Portal sealed — find the golden key</span></div>
+    </div>
+
+    <div class="card">
+      <div class="btnrow">
+        <button id="btnPause">⏸ Pause</button>
+        <button id="btnRestart">↻ Restart</button>
+        <button id="btnSound">♪ Sound on</button>
+      </div>
+      <div class="btnrow" style="margin-top:8px">
+        <button id="btnNew">✦ New run</button>
+        <button class="ghost" id="btnEnd">End expedition</button>
+      </div>
+    </div>
+
+    <div class="card help-card">
+      <h2>How to wander</h2>
+      <div class="help">
+        <b>Move</b> — <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, arrows (hold to keep walking), swipe, or the D-pad.<br>
+        <b>Click</b> charted ground and you'll retrace your route there.<br>
+        <b><kbd>P</kbd></b> pause · <b><kbd>R</kbd></b> restart depth · <b><kbd>M</kbd></b> mute.<br>
+        <span id="bestLine">No depths charted yet — the first page is blank.</span>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script>
+"use strict";
+/* ============================================================
+   The Cartographer's Descent
+   A single-file, fully offline procedural maze game.
+   No external assets: all art is canvas-drawn, all sound is
+   synthesized with WebAudio. Works from file:// .
+   Screenshot modes: ?shot=cover|play|deep|win  (&seed=N)
+   ============================================================ */
+
+/* ---------------- utilities ---------------- */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp = (a,b,t)=>a+(b-a)*t;
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash2(x,y,s){
+  let h = Math.imul(x+1,374761393) + Math.imul(y+1,668265263) + Math.imul(s+1,2246822519);
+  h = Math.imul(h ^ (h>>>13), 1274126177);
+  return ((h ^ (h>>>16)) >>> 0) / 4294967296;
+}
+function fmtTime(sec){
+  sec = Math.max(0, Math.floor(sec));
+  const m = Math.floor(sec/60), s = sec%60;
+  return m + ":" + String(s).padStart(2,"0");
+}
+function roman(n){
+  const table=[[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]];
+  let out=""; for(const [v,r] of table){ while(n>=v){out+=r;n-=v;} } return out||"I";
+}
+const store = {
+  get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+};
+
+/* ---------------- palettes per depth ---------------- */
+const PALETTES = [
+  { name:"Mosslight Hollow", sub:"A damp, green dark. Something glitters far below.",
+    floorA:"#3d5741", floorB:"#344c39", grout:"#223528",
+    wall:"#5d6f5b", wallDark:"#3c4a3c", wallTop:"#9db08d", wallEdge:"#2c382c",
+    accent:"#e8b64c", crystal:"#7ee2a8", glow:"255,214,140", fog:"5,14,9" },
+  { name:"The Ember Vaults", sub:"Warm stone, old soot, and a draught that smells of cinnamon.",
+    floorA:"#51362a", floorB:"#462e23", grout:"#2e1d16",
+    wall:"#75503a", wallDark:"#4c3222", wallTop:"#b0825a", wallEdge:"#33200f",
+    accent:"#ffb347", crystal:"#ff9d5c", glow:"255,196,120", fog:"16,7,3" },
+  { name:"Frostbound Archive", sub:"Every page is ice. The ink remembers being a river.",
+    floorA:"#2f4258", floorB:"#28394d", grout:"#1a2736",
+    wall:"#576d84", wallDark:"#38485c", wallTop:"#a9c3d9", wallEdge:"#22303f",
+    accent:"#8fe3ff", crystal:"#a5ecff", glow:"200,232,255", fog:"4,10,18" },
+  { name:"The Violet Deep", sub:"Amethyst roots thread the walls. Your lantern hums back.",
+    floorA:"#3e2f57", floorB:"#35284c", grout:"#241a36",
+    wall:"#624e84", wallDark:"#40315c", wallTop:"#a58cc9", wallEdge:"#2b1f42",
+    accent:"#d18fff", crystal:"#e0aaff", glow:"232,196,255", fog:"10,5,20" },
+  { name:"Gilded Catacombs", sub:"Someone rich was buried here, and someone poorer dug after.",
+    floorA:"#524326", floorB:"#463a20", grout:"#2f2612",
+    wall:"#7d683c", wallDark:"#54431f", wallTop:"#c9ab63", wallEdge:"#382c12",
+    accent:"#ffd76a", crystal:"#ffe29a", glow:"255,226,150", fog:"16,12,2" },
+  { name:"The Sunken Inkwell", sub:"Teal water under glass floors. The map writes itself here.",
+    floorA:"#21464d", floorB:"#1b3b42", grout:"#10262b",
+    wall:"#38636c", wallDark:"#22434b", wallTop:"#77aab2", wallEdge:"#152e34",
+    accent:"#5ff2d0", crystal:"#7ff7dd", glow:"190,255,240", fog:"2,14,16" },
+];
+const paletteFor = depth => PALETTES[(depth-1) % PALETTES.length];
+
+/* ---------------- directions ---------------- */
+const DIRS = [ {x:0,y:-1}, {x:1,y:0}, {x:0,y:1}, {x:-1,y:0} ]; // N E S W
+const OPP  = [2,3,0,1];
+
+/* ---------------- game state ---------------- */
+const params = new URLSearchParams(location.search);
+const SHOT = params.get("shot") || "";
+const G = {
+  state:"title",            // title | playing | paused | win | end
+  seedBase: params.has("seed") ? (parseInt(params.get("seed"),10)||1) : 20261212,
+  depth:1, score:0, scoreAtDepthStart:0,
+  cols:15, rows:10, cells:[], start:{x:0,y:0}, exit:{x:0,y:0}, keyCell:null,
+  stars:[], starsGot:0, hasKey:false,
+  player:{x:0,y:0}, px:0, py:0, facing:1, moving:null, queue:[], bump:0, bumpDir:0, blockedDir:-1,
+  explored:new Set(), trail:new Set(),
+  steps:0, elapsed:0, totalTime:0, depthsCleared:0, lastCounted:null,
+  parTime:60, solutionLen:0, frozen:false,
+  particles:[], floaters:[], targetMark:null,
+  muted:false, lastSecond:-1, toastTimer:0,
+};
+function loadBest(){
+  const dflt={depth:0,score:0,times:{}};
+  const raw=store.get("cartographer-best",null);
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)) return dflt;
+  const num=v=>(typeof v==="number"&&isFinite(v)&&v>=0)?v:0;
+  const times={};
+  if(raw.times&&typeof raw.times==="object"&&!Array.isArray(raw.times))
+    for(const k of Object.keys(raw.times))
+      if(typeof raw.times[k]==="number"&&isFinite(raw.times[k])&&raw.times[k]>=0)
+        times[k]=raw.times[k];
+  return {depth:Math.floor(num(raw.depth)),score:Math.floor(num(raw.score)),times};
+}
+let best = loadBest();
+
+/* ---------------- maze generation ---------------- */
+function generate(depth){
+  const pal = paletteFor(depth);
+  G.cols = Math.min(13 + depth*2, 31);
+  G.rows = Math.min(10 + Math.floor((depth-1)*0.85), 19);
+  const {cols, rows} = G;
+  const rng = mulberry32(G.seedBase + depth*1013904223);
+  const cells = [];
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++)
+    cells.push({x,y,walls:[true,true,true,true],seen:false});
+  const at = (x,y)=>cells[y*cols+x];
+  // recursive backtracker (iterative)
+  const stack=[at(0,0)]; at(0,0).seen=true;
+  while(stack.length){
+    const cur = stack[stack.length-1];
+    const opts=[];
+    for(let d=0;d<4;d++){
+      const nx=cur.x+DIRS[d].x, ny=cur.y+DIRS[d].y;
+      if(nx>=0&&ny>=0&&nx<cols&&ny<rows&&!at(nx,ny).seen) opts.push(d);
+    }
+    if(!opts.length){ stack.pop(); continue; }
+    const d = opts[Math.floor(rng()*opts.length)];
+    const nxt = at(cur.x+DIRS[d].x, cur.y+DIRS[d].y);
+    cur.walls[d]=false; nxt.walls[OPP[d]]=false; nxt.seen=true;
+    stack.push(nxt);
+  }
+  // knock out a few extra walls on deeper levels -> loops, kinder routes
+  const loops = Math.min(depth-1, 6);
+  for(let i=0;i<loops;i++){
+    const x=1+Math.floor(rng()*(cols-2)), y=1+Math.floor(rng()*(rows-2)), d=Math.floor(rng()*4);
+    const nx=x+DIRS[d].x, ny=y+DIRS[d].y;
+    at(x,y).walls[d]=false; at(nx,ny).walls[OPP[d]]=false;
+  }
+  G.cells = cells;
+  G.start = {x:0,y:0};
+  // BFS distances from start
+  const dist = bfsDist(G.start);
+  let far=0, exit={x:cols-1,y:rows-1};
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    const dd = dist[y*cols+x];
+    if(dd>far){ far=dd; exit={x,y}; }
+  }
+  G.exit = exit; G.solutionLen = far;
+  G.parTime = Math.max(25, far*1.15);
+  // key: a dead-end (or far cell) at ~55% of the way, off the direct line
+  const deadEnds=[], farCells=[];
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    if((x===0&&y===0)||(x===exit.x&&y===exit.y)) continue;
+    const c=at(x,y), open=c.walls.filter(w=>!w).length, dd=dist[y*cols+x];
+    if(open===1) deadEnds.push({x,y,dd});
+    if(dd>far*0.35) farCells.push({x,y,dd});
+  }
+  const keyPool = (deadEnds.length?deadEnds:farCells)
+    .sort((a,b)=>Math.abs(a.dd-far*0.55)-Math.abs(b.dd-far*0.55));
+  G.keyCell = keyPool.length ? {x:keyPool[0].x,y:keyPool[0].y} : {x:cols-1,y:0};
+  // stars: prefer remaining dead ends, then far cells, spread out
+  const starCount = Math.min(2+depth, 6);
+  const pool = deadEnds.concat(farCells)
+    .filter(c=>!(c.x===G.keyCell.x&&c.y===G.keyCell.y));
+  for(let i=pool.length-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]]; }
+  G.stars=[]; const used=new Set([G.keyCell.y*cols+G.keyCell.x]);
+  for(const c of pool){
+    if(G.stars.length>=starCount) break;
+    const id=c.y*cols+c.x;
+    if(used.has(id)) continue;
+    if(G.stars.some(s=>Math.abs(s.x-c.x)+Math.abs(s.y-c.y)<4)) continue;
+    used.add(id); G.stars.push({x:c.x,y:c.y,got:false,phase:rng()*6.28});
+  }
+  while(G.stars.length<starCount && pool.length){
+    const c=pool.pop(), id=c.y*cols+c.x;
+    if(!used.has(id)){ used.add(id); G.stars.push({x:c.x,y:c.y,got:false,phase:rng()*6.28}); }
+  }
+  // reset per-depth run state
+  G.player={x:G.start.x,y:G.start.y}; G.px=G.start.x; G.py=G.start.y;
+  G.facing=1; G.moving=null; G.queue=[];
+  G.explored=new Set(); G.trail=new Set([G.start.y*cols+G.start.x]);
+  G.steps=0; G.elapsed=0; G.starsGot=0; G.hasKey=false; G.lastSecond=-1;
+  G.particles=[]; G.floaters=[]; G.targetMark=null;
+  reveal(G.player.x,G.player.y,2.3);
+  document.documentElement.style.setProperty("--accent", pal.accent);
+  updateChrome(); updateHUD(true);
+}
+function bfsDist(from){
+  const {cols,rows,cells}=G, dist=new Array(cols*rows).fill(-1);
+  const q=[from]; dist[from.y*cols+from.x]=0;
+  while(q.length){
+    const c=q.shift(), cell=cells[c.y*cols+c.x];
+    for(let d=0;d<4;d++){
+      if(cell.walls[d]) continue;
+      const nx=c.x+DIRS[d].x, ny=c.y+DIRS[d].y;
+      if(dist[ny*cols+nx]===-1){ dist[ny*cols+nx]=dist[c.y*cols+c.x]+1; q.push({x:nx,y:ny}); }
+    }
+  }
+  return dist;
+}
+function bfsPath(from,to,chartedOnly){
+  const {cols,rows,cells}=G, prev=new Array(cols*rows).fill(-2);
+  const q=[from]; prev[from.y*cols+from.x]=-1;
+  while(q.length){
+    const c=q.shift();
+    if(c.x===to.x&&c.y===to.y) break;
+    const cell=cells[c.y*cols+c.x];
+    for(let d=0;d<4;d++){
+      if(cell.walls[d]) continue;
+      const nx=c.x+DIRS[d].x, ny=c.y+DIRS[d].y;
+      // charted routes only: never auto-walk through unexplored maze.
+      // The target cell itself is allowed as the final step.
+      if(chartedOnly&&!G.explored.has(ny*cols+nx)&&!(nx===to.x&&ny===to.y)) continue;
+      if(prev[ny*cols+nx]===-2){ prev[ny*cols+nx]=d; q.push({x:nx,y:ny}); }
+    }
+  }
+  if(prev[to.y*cols+to.x]===-2) return null;
+  const dirs=[]; let cur={x:to.x,y:to.y};
+  while(!(cur.x===from.x&&cur.y===from.y)){
+    const d=prev[cur.y*cols+cur.x]; dirs.unshift(d);
+    cur={x:cur.x-DIRS[d].x, y:cur.y-DIRS[d].y};
+  }
+  return dirs;
+}
+function reveal(cx,cy,radius){
+  const r=Math.ceil(radius);
+  for(let y=cy-r;y<=cy+r;y++) for(let x=cx-r;x<=cx+r;x++){
+    if(x<0||y<0||x>=G.cols||y>=G.rows) continue;
+    if(Math.hypot(x-cx,y-cy)<=radius) G.explored.add(y*G.cols+x);
+  }
+}
+
+/* ---------------- audio (synthesized, no files) ---------------- */
+let AC=null;
+function audio(){
+  if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if(AC&&AC.state==="suspended") AC.resume();
+  return AC;
+}
+function tone(freq,dur,type,vol,slideTo,delay){
+  if(G.muted) return; const ac=audio(); if(!ac) return;
+  const t0=ac.currentTime+(delay||0);
+  const o=ac.createOscillator(), g=ac.createGain();
+  o.type=type||"sine"; o.frequency.setValueAtTime(freq,t0);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t0+dur);
+  g.gain.setValueAtTime(0.0001,t0);
+  g.gain.exponentialRampToValueAtTime(vol||0.12,t0+0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0+dur+0.05);
+}
+const sfx = {
+  step(){ tone(150+Math.random()*40,0.07,"triangle",0.035,90); },
+  bump(){ tone(82,0.12,"sine",0.10,55); },
+  star(){ tone(1318,0.16,"sine",0.10); tone(1760,0.22,"sine",0.09,null,0.07); tone(2637,0.3,"sine",0.05,null,0.14); },
+  key(){ tone(880,0.14,"triangle",0.12); tone(1174,0.2,"triangle",0.12,null,0.09); tone(1568,0.34,"triangle",0.10,null,0.18); },
+  locked(){ tone(220,0.16,"square",0.045,185); tone(196,0.22,"square",0.045,164,0.12); },
+  win(){ [523,659,784,1046,1318].forEach((f,i)=>tone(f,0.42,"triangle",0.11,null,i*0.11)); },
+  ui(){ tone(660,0.08,"sine",0.06,880); },
+};
+
+/* ---------------- movement ---------------- */
+const heldDirs=[]; // stack of held keyboard / dpad directions
+function tryMove(dir){
+  if(G.state!=="playing") return false;
+  G.frozen=false; // first movement input starts the clock (shot modes stage frozen)
+  if(G.moving) return false;
+  const cell=G.cells[G.player.y*G.cols+G.player.x];
+  G.facing=dir;
+  if(cell.walls[dir]){
+    if(G.blockedDir!==dir){ G.bump=1; G.bumpDir=dir; G.blockedDir=dir; sfx.bump(); }
+    return false;
+  }
+  G.blockedDir=-1;
+  const nx=G.player.x+DIRS[dir].x, ny=G.player.y+DIRS[dir].y;
+  G.moving={fx:G.player.x,fy:G.player.y,tx:nx,ty:ny,t:0,dur:0.155};
+  G.player={x:nx,y:ny}; G.steps++;
+  sfx.step(); updateHUD();
+  return true;
+}
+function arrive(){
+  const {x,y}=G.player;
+  G.trail.add(y*G.cols+x);
+  reveal(x,y,2.3);
+  // star?
+  for(const s of G.stars){
+    if(!s.got&&s.x===x&&s.y===y){
+      s.got=true; G.starsGot++; G.score+=100;
+      burst(x,y,"#ffd76a",22); floater(x,y,"+100 ★","#ffd76a"); sfx.star();
+      toast("Chart-star gathered — "+G.starsGot+" of "+G.stars.length);
+    }
+  }
+  // key?
+  if(!G.hasKey&&G.keyCell&&G.keyCell.x===x&&G.keyCell.y===y){
+    G.hasKey=true; G.score+=150;
+    burst(x,y,"#e8b64c",30); floater(x,y,"KEY +150","#ffe9a8"); sfx.key();
+    toast("🗝️ The golden key! The portal seal breaks.");
+    $("objective").innerHTML="Key in hand — escape through the <b>glowing portal</b>.";
+  }
+  // exit?
+  if(x===G.exit.x&&y===G.exit.y){
+    if(G.hasKey){ winDepth(); }
+    else{
+      sfx.locked(); floater(x,y,"SEALED","#ffb0a0");
+      toast("🔒 Sealed. The golden key is still out there.");
+    }
+  }
+  updateHUD();
+}
+function burst(cx,cy,color,n){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, sp=0.6+Math.random()*2.4;
+    G.particles.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1.2,
+      life:0.7+Math.random()*0.6,t:0,color,size:0.05+Math.random()*0.09,grav:3.2});
+  }
+}
+function floater(cx,cy,text,color){
+  G.floaters.push({x:cx,y:cy-0.4,text,color,t:0,life:1.25});
+}
+let toastTO=null;
+function toast(msg){
+  const el=$("toast"); el.textContent=msg; el.classList.add("show");
+  clearTimeout(toastTO); toastTO=setTimeout(()=>el.classList.remove("show"),2400);
+}
+
+/* ---------------- flow ---------------- */
+function showOverlay(id){
+  for(const o of ["ovTitle","ovPause","ovWin","ovEnd"]) $(o).hidden = (o!==id);
+}
+function startRun(seed){
+  if(seed!=null) G.seedBase=seed;
+  G.depth=1; G.score=0; G.scoreAtDepthStart=0; G.totalTime=0; G.depthsCleared=0; G.lastCounted=null; G.frozen=false;
+  generate(1);
+  G.state="playing"; showOverlay(null);
+  $("objective").innerHTML="Find the <b>golden key</b>, then escape through the portal.";
+  toast("Depth I — "+paletteFor(1).name);
+}
+function restartDepth(){
+  G.score=G.scoreAtDepthStart; G.frozen=false;
+  generate(G.depth);
+  G.state="playing"; showOverlay(null);
+  $("objective").innerHTML="Find the <b>golden key</b>, then escape through the portal.";
+  toast("Depth "+roman(G.depth)+" redrawn — fresh ink, same dark.");
+}
+function winDepth(){
+  G.state="win"; sfx.win();
+  // count each depth once: replaying and re-winning replaces its time
+  // instead of adding a second clear + a second helping of elapsed.
+  if(G.lastCounted&&G.lastCounted.depth===G.depth){
+    G.totalTime+=G.elapsed-G.lastCounted.time;
+  }else{
+    G.depthsCleared++; G.totalTime+=G.elapsed;
+  }
+  G.lastCounted={depth:G.depth,time:G.elapsed};
+  const timeBonus=Math.max(0,Math.round((G.parTime*1.6-G.elapsed)*4));
+  const stepBonus=Math.max(0,Math.round((G.solutionLen*2.2-G.steps)*3));
+  const bonus=200+timeBonus+stepBonus;
+  G.score+=bonus;
+  // rating: stars + pace
+  let rating=1;
+  if(G.starsGot>=Math.ceil(G.stars.length/2)) rating++;
+  if(G.starsGot===G.stars.length&&G.elapsed<=G.parTime*1.5) rating++;
+  else if(G.elapsed<=G.parTime) rating=Math.min(3,rating+1);
+  rating=clamp(rating,1,3);
+  // persist bests
+  best.depth=Math.max(best.depth,G.depth);
+  best.score=Math.max(best.score,G.score);
+  const prev=best.times[G.depth];
+  if(prev==null||G.elapsed<prev) best.times[G.depth]=Math.round(G.elapsed);
+  store.set("cartographer-best",best);
+  // confetti from the portal
+  for(let i=0;i<90;i++)
+    burst(G.exit.x,G.exit.y,["#ffd76a","#7ee2a8","#8fe3ff","#ffb0d8"][i%4],1);
+  $("winEyebrow").textContent="Depth "+roman(G.depth)+" charted · "+paletteFor(G.depth).name;
+  $("winTitle").textContent = rating===3 ? "A flawless chart!" : rating===2 ? "The way down opens…" : "Out — by lantern-light.";
+  $("winRating").innerHTML=[1,2,3].map(i=>'<span class="'+(i<=rating?"on":"")+'">★</span>').join("");
+  $("winTime").textContent=fmtTime(G.elapsed);
+  $("winSteps").textContent=G.steps;
+  $("winStars").textContent=G.starsGot+"/"+G.stars.length;
+  $("winBonus").textContent="+"+bonus;
+  $("winNote").textContent =
+    (best.times[G.depth]!=null ? "Best time here: "+fmtTime(best.times[G.depth])+". " : "") +
+    "Next: Depth "+roman(G.depth+1)+" — "+paletteFor(G.depth+1).name+", larger and stranger.";
+  showOverlay("ovWin"); updateHUD(true); updateChrome();
+}
+function nextDepth(){
+  G.depth++; G.scoreAtDepthStart=G.score; G.frozen=false;
+  generate(G.depth);
+  G.state="playing"; showOverlay(null);
+  $("objective").innerHTML="Find the <b>golden key</b>, then escape through the portal.";
+  toast("Depth "+roman(G.depth)+" — "+paletteFor(G.depth).name);
+}
+function endExpedition(){
+  if(G.state==="title"||G.state==="end") return;
+  const wasWin=(G.state==="win");
+  G.state="end"; showOverlay("ovEnd");
+  $("endDepths").textContent=G.depthsCleared;
+  $("endScore").textContent=G.score.toLocaleString();
+  // from the win sheet, this depth's elapsed is already inside totalTime
+  $("endTime").textContent=fmtTime(G.totalTime+(wasWin?0:G.elapsed));
+  $("endBest").textContent=best.depth?roman(best.depth):"—";
+  $("endTitle").textContent=G.depthsCleared>0?"You surface, map in hand.":"The first page stays blank — for now.";
+  $("endNote").textContent=G.depthsCleared>0
+    ? "You charted "+G.depthsCleared+" depth"+(G.depthsCleared>1?"s":"")+". Every chart you drew stays drawn."
+    : "No shame in it. The Hollow keeps its secrets another night.";
+}
+function togglePause(force){
+  if(G.state==="playing"&&(force===true||force===undefined)){
+    G.state="paused"; showOverlay("ovPause");
+  }else if(G.state==="paused"&&(force===false||force===undefined)){
+    G.state="playing"; showOverlay(null);
+  }
+}
+
+/* ---------------- HUD / chrome ---------------- */
+function updateChrome(){
+  const pal=paletteFor(G.depth);
+  $("headDepth").textContent="Depth "+roman(G.depth);
+  $("headPlace").textContent=pal.name;
+  $("headSeed").textContent="seed "+G.seedBase;
+  $("depthName").textContent="Depth "+roman(G.depth)+" — "+pal.name;
+  $("depthSub").textContent=pal.sub+"  ("+G.cols+"×"+G.rows+" maze)";
+  $("bestLine").textContent = best.depth
+    ? "Best expedition: Depth "+roman(best.depth)+" · "+best.score.toLocaleString()+" pts. Beat it."
+    : "No depths charted yet — the first page is blank.";
+}
+function updateHUD(force){
+  $("hudDepth").textContent=roman(G.depth);
+  $("hudSteps").textContent=G.steps;
+  $("hudStars").innerHTML=G.starsGot+"<small>/"+G.stars.length+"</small>";
+  $("hudScore").textContent=G.score.toLocaleString();
+  const sec=Math.floor(G.elapsed);
+  if(force||sec!==G.lastSecond){ G.lastSecond=sec; $("hudTime").textContent=fmtTime(G.elapsed); }
+  const pill=$("keyPill");
+  pill.classList.toggle("have",G.hasKey);
+  $("keyText").textContent=G.hasKey
+    ? "Golden key in hand — the portal is open!"
+    : "Portal sealed — find the golden key";
+}
+
+/* ---------------- rendering ---------------- */
+const stage=$("stage"), canvas=$("game"), ctx=canvas.getContext("2d");
+const mini=$("minimap"), mctx=mini.getContext("2d");
+let view={w:800,h:500,dpr:1,ox:0,oy:0,cs:40};
+function resize(){
+  const r=stage.getBoundingClientRect();
+  view.dpr=Math.min(window.devicePixelRatio||1,2);
+  view.w=Math.max(200,r.width); view.h=Math.max(160,r.height);
+  canvas.width=Math.round(view.w*view.dpr);
+  canvas.height=Math.round(view.h*view.dpr);
+}
+new ResizeObserver(resize).observe(stage);
+window.addEventListener("resize",resize);
+
+function rr(c,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);
+  c.beginPath();
+  c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+function starPath(c,cx,cy,r,rot){
+  c.beginPath();
+  for(let i=0;i<10;i++){
+    const rad=i%2?r*0.46:r, a=rot+i*Math.PI/5-Math.PI/2;
+    const px=cx+Math.cos(a)*rad, py=cy+Math.sin(a)*rad;
+    i?c.lineTo(px,py):c.moveTo(px,py);
+  }
+  c.closePath();
+}
+
+function draw(now){
+  const pal=paletteFor(G.depth);
+  const {w,h}=view;
+  ctx.setTransform(view.dpr,0,0,view.dpr,0,0);
+  // backdrop
+  const bg=ctx.createRadialGradient(w*0.5,h*0.42,60,w*0.5,h*0.55,Math.max(w,h)*0.85);
+  bg.addColorStop(0,"#16202e"); bg.addColorStop(0.55,"#0d141f"); bg.addColorStop(1,"#070b11");
+  ctx.fillStyle=bg; ctx.fillRect(0,0,w,h);
+  // faint background stars / dust
+  for(let i=0;i<70;i++){
+    const sx=hash2(i,7,G.depth)*w, sy=hash2(i,13,G.depth)*h;
+    ctx.fillStyle="rgba(255,240,200,"+(0.05+0.10*hash2(i,29,G.depth)*(0.6+0.4*Math.sin(now/900+i)))+")";
+    ctx.fillRect(sx,sy,1.6,1.6);
+  }
+  // maze geometry
+  const pad=26;
+  const cs=Math.min((w-pad*2)/G.cols,(h-pad*2)/G.rows);
+  const ox=(w-cs*G.cols)/2, oy=(h-cs*G.rows)/2+4;
+  view.ox=ox; view.oy=oy; view.cs=cs;
+  const X=x=>ox+x*cs, Y=y=>oy+y*cs, CX=x=>ox+(x+0.5)*cs, CY=y=>oy+(y+0.5)*cs;
+
+  // plinth shadow under the whole maze
+  ctx.save();
+  ctx.shadowColor="rgba(0,0,0,.65)"; ctx.shadowBlur=34; ctx.shadowOffsetY=14;
+  ctx.fillStyle="#0a0f16";
+  rr(ctx,ox-cs*0.34,oy-cs*0.30,cs*G.cols+cs*0.68,cs*G.rows+cs*0.72,18); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle="rgba(232,182,76,.35)"; ctx.lineWidth=1.4;
+  rr(ctx,ox-cs*0.34,oy-cs*0.30,cs*G.cols+cs*0.68,cs*G.rows+cs*0.72,18); ctx.stroke();
+
+  /* floor tiles */
+  for(let y=0;y<G.rows;y++) for(let x=0;x<G.cols;x++){
+    const hsh=hash2(x,y,G.depth*7+1);
+    ctx.fillStyle=((x+y)%2===0)?pal.floorA:pal.floorB;
+    ctx.fillRect(X(x),Y(y),cs+0.5,cs+0.5);
+    // tile inner shading + speckles
+    ctx.fillStyle="rgba(255,255,255,"+(0.02+hsh*0.045)+")";
+    ctx.fillRect(X(x)+2,Y(y)+2,cs-4,cs*0.42);
+    ctx.fillStyle="rgba(0,0,0,.16)";
+    for(let i=0;i<3;i++){
+      const sx=X(x)+hash2(x*3+i,y,G.depth)*cs, sy=Y(y)+hash2(x,y*3+i,G.depth)*cs;
+      ctx.fillRect(sx,sy,2,2);
+    }
+    if(hsh>0.86){ // a crack
+      ctx.strokeStyle="rgba(0,0,0,.28)"; ctx.lineWidth=1;
+      ctx.beginPath();
+      ctx.moveTo(X(x)+cs*0.2,Y(y)+cs*0.75);
+      ctx.lineTo(X(x)+cs*0.45,Y(y)+cs*0.5);
+      ctx.lineTo(X(x)+cs*0.7,Y(y)+cs*0.62);
+      ctx.stroke();
+    }
+    // explored warmth + trail
+    const id=y*G.cols+x;
+    if(G.explored.has(id)){
+      ctx.fillStyle="rgba("+pal.glow+",0.075)";
+      ctx.fillRect(X(x),Y(y),cs,cs);
+    }
+    if(G.trail.has(id)){
+      ctx.fillStyle="rgba("+pal.glow+",0.30)";
+      ctx.beginPath(); ctx.arc(CX(x),CY(y),Math.max(1.6,cs*0.055),0,6.29); ctx.fill();
+    }
+  }
+  // grout lines
+  ctx.strokeStyle=pal.grout; ctx.lineWidth=1;
+  ctx.beginPath();
+  for(let x=0;x<=G.cols;x++){ ctx.moveTo(X(x),oy); ctx.lineTo(X(x),oy+cs*G.rows); }
+  for(let y=0;y<=G.rows;y++){ ctx.moveTo(ox,Y(y)); ctx.lineTo(ox+cs*G.cols,Y(y)); }
+  ctx.stroke();
+
+  /* stars + key */
+  for(const s of G.stars) if(!s.got) drawStar(CX(s.x),CY(s.y),cs,now,s.phase);
+  if(!G.hasKey&&G.keyCell) drawKey(CX(G.keyCell.x),CY(G.keyCell.y),cs,now);
+
+  /* walls — raised stone with a lit top face (slight 2.5D) */
+  const t=Math.max(5,cs*0.20), lift=Math.max(2.5,cs*0.11);
+  const segs=[];
+  for(let y=0;y<G.rows;y++) for(let x=0;x<G.cols;x++){
+    const c=G.cells[y*G.cols+x];
+    if(c.walls[0]) segs.push({x:X(x)-t/2,y:Y(y)-t/2,w:cs+t,h:t,horiz:true,gx:x,gy:y});
+    if(c.walls[3]) segs.push({x:X(x)-t/2,y:Y(y)-t/2,w:t,h:cs+t,horiz:false,gx:x,gy:y});
+    if(y===G.rows-1&&c.walls[2]) segs.push({x:X(x)-t/2,y:Y(y+1)-t/2,w:cs+t,h:t,horiz:true,gx:x,gy:y+1});
+    if(x===G.cols-1&&c.walls[1]) segs.push({x:X(x+1)-t/2,y:Y(y)-t/2,w:t,h:cs+t,horiz:false,gx:x+1,gy:y});
+  }
+  // shadows first
+  ctx.fillStyle="rgba(0,0,0,.38)";
+  for(const s of segs){ rr(ctx,s.x+2,s.y+lift+3,s.w,s.h,t*0.42); ctx.fill(); }
+  for(const s of segs){
+    const hsh=hash2(s.gx*2+(s.horiz?0:1),s.gy*2,G.depth*3);
+    // body
+    const g=ctx.createLinearGradient(s.x,s.y,s.x,s.y+s.h+lift);
+    g.addColorStop(0,pal.wall); g.addColorStop(1,pal.wallDark);
+    ctx.fillStyle=g;
+    rr(ctx,s.x,s.y,s.w,s.h+lift*0.55,t*0.42); ctx.fill();
+    // top face
+    ctx.fillStyle=pal.wallTop;
+    rr(ctx,s.x+1,s.y-lift,s.w-2,s.h*0.72,t*0.36); ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,"+(0.05+hsh*0.10)+")";
+    rr(ctx,s.x+1,s.y-lift,s.w-2,s.h*0.34,t*0.3); ctx.fill();
+    // stone joints / moss flecks
+    ctx.fillStyle="rgba(0,0,0,.22)";
+    const joints=2;
+    for(let i=1;i<=joints;i++){
+      const f=i/(joints+1)+ (hsh-0.5)*0.08;
+      if(s.horiz) ctx.fillRect(s.x+s.w*f,s.y-lift+1,1.4,s.h*0.62);
+      else ctx.fillRect(s.x+1,s.y+s.h*f,s.w*0.62,1.4);
+    }
+    if(hsh>0.55){
+      ctx.fillStyle=pal.crystal; ctx.globalAlpha=0.16+0.14*hsh;
+      const mx=s.x+s.w*(0.25+hsh*0.5), my=s.y-lift+s.h*0.3;
+      ctx.beginPath(); ctx.arc(mx,my,Math.max(1.4,t*0.16),0,6.29); ctx.fill();
+      ctx.globalAlpha=1;
+    }
+    ctx.strokeStyle=pal.wallEdge; ctx.lineWidth=1;
+    rr(ctx,s.x,s.y-lift,s.w,s.h+lift*0.55,t*0.42); ctx.stroke();
+  }
+  /* crystals at some wall corners */
+  for(let y=0;y<=G.rows;y++) for(let x=0;x<=G.cols;x++){
+    const hsh=hash2(x,y,G.depth*11+5);
+    if(hsh<0.90) continue;
+    const cx=X(x)+(hsh-0.95)*cs*2, cy=Y(y);
+    const s=cs*(0.10+hash2(y,x,G.depth)*0.08);
+    const pulse=0.75+0.25*Math.sin(now/620+x*1.7+y);
+    const grd=ctx.createRadialGradient(cx,cy,0,cx,cy,s*3.4);
+    grd.addColorStop(0,"rgba("+pal.glow+","+(0.35*pulse)+")");
+    grd.addColorStop(1,"rgba("+pal.glow+",0)");
+    ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(cx,cy,s*3.4,0,6.29); ctx.fill();
+    ctx.fillStyle=pal.crystal;
+    ctx.beginPath();
+    ctx.moveTo(cx,cy-s*1.7); ctx.lineTo(cx+s*0.62,cy); ctx.lineTo(cx,cy+s*0.8); ctx.lineTo(cx-s*0.62,cy);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,.75)";
+    ctx.beginPath();
+    ctx.moveTo(cx,cy-s*1.7); ctx.lineTo(cx+s*0.3,cy-s*0.2); ctx.lineTo(cx-s*0.3,cy-s*0.2);
+    ctx.closePath(); ctx.fill();
+  }
+
+  /* exit portal — after the walls, so the arch is never occluded by them */
+  drawPortal(CX(G.exit.x),CY(G.exit.y),cs,now,pal);
+
+  /* lantern darkness: fog beyond the light, maze still readable */
+  const pcx=CX(G.px), pcy=CY(G.py);
+  const flick=1+0.035*Math.sin(now/95)+0.025*Math.sin(now/37+1.3);
+  const R=cs*4.6*flick;
+  const fog=ctx.createRadialGradient(pcx,pcy,cs*0.6,pcx,pcy,R*1.9);
+  fog.addColorStop(0,"rgba("+pal.fog+",0)");
+  fog.addColorStop(0.42,"rgba("+pal.fog+",0.10)");
+  fog.addColorStop(0.72,"rgba("+pal.fog+",0.42)");
+  fog.addColorStop(1,"rgba("+pal.fog+",0.66)");
+  ctx.fillStyle=fog; ctx.fillRect(0,0,w,h);
+  // warm lantern pool
+  const pool=ctx.createRadialGradient(pcx,pcy,0,pcx,pcy,R);
+  pool.addColorStop(0,"rgba("+pal.glow+",0.30)");
+  pool.addColorStop(0.55,"rgba("+pal.glow+",0.12)");
+  pool.addColorStop(1,"rgba("+pal.glow+",0)");
+  ctx.globalCompositeOperation="lighter";
+  ctx.fillStyle=pool; ctx.beginPath(); ctx.arc(pcx,pcy,R,0,6.29); ctx.fill();
+  ctx.globalCompositeOperation="source-over";
+
+  /* click target marker */
+  if(G.targetMark){
+    const tm=G.targetMark, a=clamp(1-tm.t/0.9,0,1);
+    ctx.strokeStyle="rgba(255,233,168,"+a+")"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(CX(tm.x),CY(tm.y),cs*0.34*(1+tm.t*0.5),0,6.29); ctx.stroke();
+    ctx.beginPath(); ctx.arc(CX(tm.x),CY(tm.y),3,0,6.29);
+    ctx.fillStyle="rgba(255,233,168,"+a+")"; ctx.fill();
+  }
+
+  /* player (above the fog so she always reads) */
+  drawPlayer(pcx,pcy,cs,now,pal);
+
+  /* particles + floaters */
+  for(const p of G.particles){
+    const a=clamp(1-p.t/p.life,0,1);
+    ctx.globalAlpha=a; ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(CX(p.x),CY(p.y),Math.max(1.2,p.size*cs),0,6.29); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.textAlign="center"; ctx.font="700 "+Math.max(13,cs*0.42)+"px 'Segoe UI',system-ui,sans-serif";
+  for(const f of G.floaters){
+    const a=clamp(1-f.t/f.life,0,1);
+    ctx.globalAlpha=a;
+    ctx.lineWidth=3.5; ctx.strokeStyle="rgba(5,8,12,.85)";
+    const fx=CX(f.x), fy=CY(f.y)-f.t*cs*0.9;
+    ctx.strokeText(f.text,fx,fy);
+    ctx.fillStyle=f.color; ctx.fillText(f.text,fx,fy);
+  }
+  ctx.globalAlpha=1;
+}
+
+function drawPortal(cx,cy,cs,now,pal){
+  const pulse=0.5+0.5*Math.sin(now/480);
+  const w=cs*0.66, h=cs*0.86, x=cx-w/2, y=cy-h/2+cs*0.06;
+  // glow
+  const grd=ctx.createRadialGradient(cx,cy,0,cx,cy,cs*1.5);
+  const col=G.hasKey?"47,212,167":"232,182,76";
+  grd.addColorStop(0,"rgba("+col+","+(0.34+0.20*pulse)+")");
+  grd.addColorStop(1,"rgba("+col+",0)");
+  ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(cx,cy,cs*1.5,0,6.29); ctx.fill();
+  // stone arch
+  ctx.fillStyle="#39434f";
+  ctx.beginPath();
+  ctx.moveTo(x-cs*0.07,y+h); ctx.lineTo(x-cs*0.07,y+h*0.34);
+  ctx.quadraticCurveTo(x-cs*0.07,y-cs*0.10,cx,y-cs*0.10);
+  ctx.quadraticCurveTo(x+w+cs*0.07,y-cs*0.10,x+w+cs*0.07,y+h*0.34);
+  ctx.lineTo(x+w+cs*0.07,y+h); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="rgba(255,255,255,.14)";
+  ctx.fillRect(x-cs*0.07,y+h*0.30,cs*0.05,h*0.7);
+  // swirling door
+  const dg=ctx.createLinearGradient(x,y,x,y+h);
+  if(G.hasKey){ dg.addColorStop(0,"#7ff7dd"); dg.addColorStop(0.55,"#1fae8c"); dg.addColorStop(1,"#0b5f4c"); }
+  else{ dg.addColorStop(0,"#5a6b7d"); dg.addColorStop(0.55,"#33404f"); dg.addColorStop(1,"#1c2631"); }
+  ctx.fillStyle=dg;
+  ctx.beginPath();
+  ctx.moveTo(x,y+h); ctx.lineTo(x,y+h*0.34);
+  ctx.quadraticCurveTo(x,y,cx,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+h*0.34);
+  ctx.lineTo(x+w,y+h); ctx.closePath(); ctx.fill();
+  // swirl arcs
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+  ctx.strokeStyle=G.hasKey?"rgba(255,255,255,.55)":"rgba(255,233,168,.30)";
+  ctx.lineWidth=Math.max(1.4,cs*0.045);
+  for(let i=0;i<3;i++){
+    const r=cs*(0.12+i*0.11), a0=now/700+i*2.1;
+    ctx.beginPath(); ctx.arc(cx,cy+cs*0.02,r,a0,a0+3.6); ctx.stroke();
+  }
+  ctx.restore();
+  // rune studs
+  for(let i=0;i<5;i++){
+    const a=Math.PI*(0.08+i*0.21);
+    const rx=cx+Math.cos(Math.PI-a)*(w/2+cs*0.045), ry=y+h*0.30-Math.sin(a)*cs*0.30;
+    ctx.fillStyle="rgba("+col+","+(0.55+0.45*Math.sin(now/300+i*1.4))+")";
+    ctx.beginPath(); ctx.arc(rx,ry,Math.max(1.6,cs*0.045),0,6.29); ctx.fill();
+  }
+  if(!G.hasKey){
+    // padlock
+    const lw=cs*0.30, lh=cs*0.26, lx=cx-lw/2, ly=cy-lh*0.2;
+    ctx.strokeStyle="#d9c48a"; ctx.lineWidth=Math.max(2,cs*0.06);
+    ctx.beginPath(); ctx.arc(cx,ly,cs*0.11,Math.PI,0); ctx.stroke();
+    const lg=ctx.createLinearGradient(lx,ly,lx,ly+lh);
+    lg.addColorStop(0,"#f4cd72"); lg.addColorStop(1,"#b57f1e");
+    ctx.fillStyle=lg; rr(ctx,lx,ly,lw,lh,cs*0.05); ctx.fill();
+    ctx.fillStyle="#4a3208";
+    ctx.beginPath(); ctx.arc(cx,ly+lh*0.42,cs*0.045,0,6.29); ctx.fill();
+    ctx.fillRect(cx-cs*0.02,ly+lh*0.42,cs*0.04,lh*0.34);
+  }
+  // threshold stones
+  ctx.fillStyle="rgba(255,255,255,.16)";
+  rr(ctx,cx-cs*0.34,y+h-cs*0.02,cs*0.68,cs*0.09,cs*0.04); ctx.fill();
+}
+function drawStar(cx,cy,cs,now,phase){
+  const bob=Math.sin(now/520+phase)*cs*0.05;
+  const r=cs*0.30*(1+0.08*Math.sin(now/380+phase));
+  const grd=ctx.createRadialGradient(cx,cy+bob,0,cx,cy+bob,cs*0.85);
+  grd.addColorStop(0,"rgba(255,215,106,.5)"); grd.addColorStop(1,"rgba(255,215,106,0)");
+  ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(cx,cy+bob,cs*0.85,0,6.29); ctx.fill();
+  const g=ctx.createLinearGradient(cx,cy-r+bob,cx,cy+r+bob);
+  g.addColorStop(0,"#fff3c4"); g.addColorStop(0.55,"#ffd76a"); g.addColorStop(1,"#e09a1f");
+  ctx.fillStyle=g; ctx.strokeStyle="#8a5c0d"; ctx.lineWidth=1.2;
+  starPath(ctx,cx,cy+bob,r,Math.sin(now/900+phase)*0.22); ctx.fill(); ctx.stroke();
+  ctx.fillStyle="rgba(255,255,255,.9)";
+  ctx.beginPath(); ctx.arc(cx-r*0.22,cy-r*0.30+bob,r*0.14,0,6.29); ctx.fill();
+  // sparkle cross
+  const sp=cs*0.16*(0.6+0.4*Math.sin(now/300+phase*2));
+  ctx.strokeStyle="rgba(255,244,200,.85)"; ctx.lineWidth=1.6;
+  const sx=cx+r*0.85, sy=cy-r*0.8+bob;
+  ctx.beginPath();
+  ctx.moveTo(sx-sp,sy); ctx.lineTo(sx+sp,sy);
+  ctx.moveTo(sx,sy-sp); ctx.lineTo(sx,sy+sp);
+  ctx.stroke();
+}
+function drawKey(cx,cy,cs,now){
+  const bob=Math.sin(now/460)*cs*0.055;
+  const grd=ctx.createRadialGradient(cx,cy+bob,0,cx,cy+bob,cs*0.95);
+  grd.addColorStop(0,"rgba(232,182,76,.55)"); grd.addColorStop(1,"rgba(232,182,76,0)");
+  ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(cx,cy+bob,cs*0.95,0,6.29); ctx.fill();
+  ctx.save();
+  ctx.translate(cx,cy+bob); ctx.rotate(-0.6+Math.sin(now/700)*0.10);
+  const u=cs/40;
+  ctx.strokeStyle="#8a5c0d"; ctx.lineWidth=2.2*u;
+  ctx.fillStyle="#f4cd72";
+  ctx.beginPath(); ctx.arc(-9*u,0,7.5*u,0,6.29); ctx.fill(); ctx.stroke();
+  ctx.fillStyle="#0d141f";
+  ctx.beginPath(); ctx.arc(-9*u,0,3.4*u,0,6.29); ctx.fill();
+  ctx.fillStyle="#f4cd72";
+  rr(ctx,-3*u,-2.4*u,17*u,4.8*u,2*u); ctx.fill(); ctx.stroke();
+  rr(ctx,8*u,1.5*u,3.6*u,7*u,1.2*u); ctx.fill(); ctx.stroke();
+  rr(ctx,13*u,1.5*u,3.6*u,5.2*u,1.2*u); ctx.fill(); ctx.stroke();
+  ctx.fillStyle="rgba(255,255,255,.85)";
+  ctx.beginPath(); ctx.arc(-11.5*u,-3*u,1.8*u,0,6.29); ctx.fill();
+  ctx.restore();
+}
+function drawPlayer(cx,cy,cs,now,pal){
+  const moving=!!G.moving;
+  const bob=moving?Math.abs(Math.sin(now/85))*cs*0.05:Math.sin(now/640)*cs*0.018;
+  let bx=0,by=0;
+  if(G.bump>0){ bx=DIRS[G.bumpDir].x*cs*0.10*G.bump; by=DIRS[G.bumpDir].y*cs*0.10*G.bump; }
+  cx+=bx; cy+=by-bob;
+  const s=cs; // unit
+  // shadow
+  ctx.fillStyle="rgba(0,0,0,.42)";
+  ctx.beginPath(); ctx.ellipse(cx,cy+s*0.40+bob,s*0.30,s*0.11,0,0,6.29); ctx.fill();
+  const flip=(G.facing===3)?-1:1;
+  ctx.save(); ctx.translate(cx,cy); ctx.scale(flip,1);
+  // map scroll on her back
+  ctx.save(); ctx.rotate(0.5);
+  ctx.fillStyle="#e8dcc0"; rr(ctx,-s*0.30,-s*0.30,s*0.13,s*0.52,s*0.06); ctx.fill();
+  ctx.strokeStyle="#b09a6a"; ctx.lineWidth=1.2; rr(ctx,-s*0.30,-s*0.30,s*0.13,s*0.52,s*0.06); ctx.stroke();
+  ctx.fillStyle="#b8452f"; ctx.fillRect(-s*0.30,-s*0.06,s*0.13,s*0.07);
+  ctx.restore();
+  // cloak
+  const sway=moving?Math.sin(now/85)*s*0.03:Math.sin(now/700)*s*0.012;
+  const cg=ctx.createLinearGradient(0,-s*0.28,0,s*0.42);
+  cg.addColorStop(0,"#c9502f"); cg.addColorStop(0.6,"#a83c22"); cg.addColorStop(1,"#7c2a16");
+  ctx.fillStyle=cg;
+  ctx.beginPath();
+  ctx.moveTo(0,-s*0.30);
+  ctx.quadraticCurveTo(s*0.30,-s*0.16,s*0.27+sway,s*0.38);
+  ctx.quadraticCurveTo(s*0.12,s*0.30,0,s*0.40);
+  ctx.quadraticCurveTo(-s*0.12,s*0.30,-s*0.27+sway,s*0.38);
+  ctx.quadraticCurveTo(-s*0.30,-s*0.16,0,-s*0.30);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="rgba(60,18,6,.55)"; ctx.lineWidth=1.2; ctx.stroke();
+  // gold trim + belt
+  ctx.strokeStyle="#e8b64c"; ctx.lineWidth=Math.max(1.4,s*0.035);
+  ctx.beginPath(); ctx.moveTo(0,-s*0.26); ctx.lineTo(0,s*0.34); ctx.stroke();
+  ctx.fillStyle="#5a3a14"; ctx.fillRect(-s*0.20,s*0.10,s*0.40,s*0.075);
+  ctx.fillStyle="#f4cd72"; rr(ctx,-s*0.055,s*0.095,s*0.11,s*0.09,2); ctx.fill();
+  // scarf
+  ctx.fillStyle="#2a9d8f";
+  ctx.beginPath();
+  ctx.moveTo(-s*0.16,-s*0.24); ctx.quadraticCurveTo(0,-s*0.15,s*0.16,-s*0.24);
+  ctx.quadraticCurveTo(s*0.10,-s*0.10,s*0.02,-s*0.12);
+  ctx.quadraticCurveTo(-s*0.06,-s*0.20,-s*0.16,-s*0.24);
+  ctx.closePath(); ctx.fill();
+  // head
+  ctx.fillStyle="#f2c79b";
+  ctx.beginPath(); ctx.arc(0,-s*0.34,s*0.185,0,6.29); ctx.fill();
+  // hair
+  ctx.fillStyle="#4a2c17";
+  ctx.beginPath(); ctx.arc(0,-s*0.375,s*0.19,Math.PI*0.95,Math.PI*2.05); ctx.fill();
+  ctx.fillRect(-s*0.20,-s*0.40,s*0.075,s*0.30);
+  ctx.fillRect(s*0.125,-s*0.40,s*0.075,s*0.30);
+  // wide-brim cartographer hat
+  ctx.fillStyle="#6b4a26";
+  ctx.beginPath(); ctx.ellipse(0,-s*0.455,s*0.34,s*0.085,0,0,6.29); ctx.fill();
+  ctx.fillStyle="#7d5830";
+  ctx.beginPath();
+  ctx.moveTo(-s*0.17,-s*0.45);
+  ctx.quadraticCurveTo(-s*0.15,-s*0.66,0,-s*0.67);
+  ctx.quadraticCurveTo(s*0.15,-s*0.66,s*0.17,-s*0.45);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#2a9d8f"; ctx.fillRect(-s*0.165,-s*0.50,s*0.33,s*0.055);
+  ctx.fillStyle="#ffd76a";
+  starPath(ctx,s*0.10,-s*0.475,s*0.045,0); ctx.fill();
+  // eyes (look toward facing)
+  const lookX=(G.facing===1||G.facing===3)?s*0.045:0;
+  const lookY=G.facing===2?s*0.03:G.facing===0?-s*0.03:0;
+  ctx.fillStyle="#2b1a10";
+  ctx.beginPath(); ctx.arc(-s*0.065+lookX,-s*0.335+lookY,s*0.026,0,6.29); ctx.fill();
+  ctx.beginPath(); ctx.arc(s*0.065+lookX,-s*0.335+lookY,s*0.026,0,6.29); ctx.fill();
+  ctx.fillStyle="rgba(232,120,90,.5)";
+  ctx.beginPath(); ctx.arc(-s*0.115,-s*0.29,s*0.04,0,6.29); ctx.fill();
+  ctx.beginPath(); ctx.arc(s*0.115,-s*0.29,s*0.04,0,6.29); ctx.fill();
+  // arm + lantern
+  const swing=moving?Math.sin(now/85)*s*0.05:Math.sin(now/640)*s*0.02;
+  const hx=s*0.30, hy=s*0.02+swing;
+  ctx.strokeStyle="#8f341e"; ctx.lineWidth=Math.max(2.4,s*0.085); ctx.lineCap="round";
+  ctx.beginPath(); ctx.moveTo(s*0.14,-s*0.08); ctx.quadraticCurveTo(s*0.27,-s*0.04,hx,hy); ctx.stroke();
+  ctx.fillStyle="#f2c79b";
+  ctx.beginPath(); ctx.arc(hx,hy,s*0.05,0,6.29); ctx.fill();
+  // lantern cage
+  const lx=hx, ly=hy+s*0.16;
+  const flick=0.85+0.15*Math.sin(now/90)+0.08*Math.sin(now/41);
+  const lg=ctx.createRadialGradient(lx,ly,0,lx,ly,s*0.62);
+  lg.addColorStop(0,"rgba(255,226,150,"+(0.85*flick)+")");
+  lg.addColorStop(0.4,"rgba(255,196,90,"+(0.38*flick)+")");
+  lg.addColorStop(1,"rgba(255,180,70,0)");
+  ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(lx,ly,s*0.62,0,6.29); ctx.fill();
+  ctx.strokeStyle="#3a2c14"; ctx.lineWidth=Math.max(1.6,s*0.04);
+  ctx.beginPath(); ctx.moveTo(hx,hy); ctx.lineTo(lx,ly-s*0.13); ctx.stroke();
+  ctx.fillStyle="#4a3818";
+  rr(ctx,lx-s*0.085,ly-s*0.14,s*0.17,s*0.05,s*0.02); ctx.fill();
+  rr(ctx,lx-s*0.085,ly+s*0.09,s*0.17,s*0.05,s*0.02); ctx.fill();
+  const flame=ctx.createRadialGradient(lx,ly,0,lx,ly,s*0.11);
+  flame.addColorStop(0,"#fff6d8"); flame.addColorStop(0.55,"#ffd76a"); flame.addColorStop(1,"#e07b1f");
+  ctx.fillStyle=flame;
+  ctx.beginPath(); ctx.ellipse(lx,ly,s*0.062,s*0.095*flick,0,0,6.29); ctx.fill();
+  ctx.strokeStyle="rgba(58,44,20,.9)"; ctx.lineWidth=Math.max(1.2,s*0.03);
+  ctx.beginPath();
+  ctx.moveTo(lx-s*0.075,ly-s*0.10); ctx.lineTo(lx-s*0.075,ly+s*0.10);
+  ctx.moveTo(lx+s*0.075,ly-s*0.10); ctx.lineTo(lx+s*0.075,ly+s*0.10);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------------- minimap (the chart) ---------------- */
+function drawMinimap(now){
+  const W=mini.width, H=mini.height;
+  // fit canvas aspect to maze aspect (only resize when depth changes)
+  const wantH=Math.round(W*G.rows/G.cols);
+  if(mini.height!==wantH) mini.height=wantH;
+  const h=mini.height;
+  const cs=Math.min(W/G.cols,h/G.rows);
+  const ox=(W-cs*G.cols)/2, oy=(h-cs*G.rows)/2;
+  // parchment
+  const pg=mctx.createLinearGradient(0,0,W,h);
+  pg.addColorStop(0,"#efe3c2"); pg.addColorStop(0.55,"#e6d5ac"); pg.addColorStop(1,"#d9c48f");
+  mctx.fillStyle=pg; mctx.fillRect(0,0,W,h);
+  // parchment grain
+  for(let i=0;i<130;i++){
+    mctx.fillStyle="rgba(120,90,40,"+(0.04+hash2(i,3,9)*0.08)+")";
+    mctx.fillRect(hash2(i,1,9)*W,hash2(i,2,9)*h,2.2,2.2);
+  }
+  // cells: charted parchment vs uncharted ink-dark
+  for(let y=0;y<G.rows;y++) for(let x=0;x<G.cols;x++){
+    const id=y*G.cols+x, px=ox+x*cs, py=oy+y*cs;
+    if(G.explored.has(id)){
+      mctx.fillStyle=((x+y)%2)?"rgba(255,250,230,.55)":"rgba(255,250,230,.30)";
+      mctx.fillRect(px,py,cs,cs);
+      if(G.trail.has(id)){
+        mctx.fillStyle="rgba(184,69,47,.20)";
+        mctx.fillRect(px+cs*0.18,py+cs*0.18,cs*0.64,cs*0.64);
+      }
+    }else{
+      mctx.fillStyle="#26303f";
+      mctx.fillRect(px,py,cs+0.5,cs+0.5);
+      if(hash2(x,y,77)>0.82){
+        mctx.fillStyle="rgba(200,215,235,.35)";
+        mctx.fillRect(px+cs*hash2(y,x,78),py+cs*hash2(x,y,79),1.8,1.8);
+      }
+    }
+  }
+  // ink walls around charted cells
+  mctx.strokeStyle="#4a3820"; mctx.lineCap="round";
+  mctx.lineWidth=Math.max(2.4,cs*0.14);
+  mctx.beginPath();
+  for(let y=0;y<G.rows;y++) for(let x=0;x<G.cols;x++){
+    if(!G.explored.has(y*G.cols+x)) continue;
+    const c=G.cells[y*G.cols+x], px=ox+x*cs, py=oy+y*cs;
+    if(c.walls[0]){ mctx.moveTo(px,py); mctx.lineTo(px+cs,py); }
+    if(c.walls[3]){ mctx.moveTo(px,py); mctx.lineTo(px,py+cs); }
+    if(c.walls[2]){ mctx.moveTo(px,py+cs); mctx.lineTo(px+cs,py+cs); }
+    if(c.walls[1]){ mctx.moveTo(px+cs,py); mctx.lineTo(px+cs,py+cs); }
+  }
+  mctx.stroke();
+  const dot=(cx,cy,r,fill,ring)=>{
+    mctx.beginPath(); mctx.arc(ox+(cx+0.5)*cs,oy+(cy+0.5)*cs,r,0,6.29);
+    mctx.fillStyle=fill; mctx.fill();
+    if(ring){ mctx.strokeStyle=ring; mctx.lineWidth=2; mctx.stroke(); }
+  };
+  // markers only where charted (that's the point of a map)
+  for(const s of G.stars)
+    if(!s.got&&G.explored.has(s.y*G.cols+s.x))
+      dot(s.x,s.y,Math.max(3,cs*0.17),"#e09a1f","#8a5c0d");
+  if(!G.hasKey&&G.keyCell&&G.explored.has(G.keyCell.y*G.cols+G.keyCell.x))
+    dot(G.keyCell.x,G.keyCell.y,Math.max(3.6,cs*0.20),"#f4cd72","#8a5c0d");
+  if(G.explored.has(G.exit.y*G.cols+G.exit.x)){
+    const ex=ox+(G.exit.x+0.5)*cs, ey=oy+(G.exit.y+0.5)*cs, r=Math.max(5,cs*0.30);
+    const pulse=0.6+0.4*Math.sin(now/380);
+    mctx.save(); mctx.translate(ex,ey); mctx.rotate(Math.PI/4);
+    mctx.fillStyle=G.hasKey?"#2fd4a7":"#7d8b99";
+    mctx.globalAlpha=0.75+0.25*pulse;
+    mctx.fillRect(-r*0.7,-r*0.7,r*1.4,r*1.4);
+    mctx.globalAlpha=1; mctx.strokeStyle="#0b5f4c"; mctx.lineWidth=2;
+    mctx.strokeRect(-r*0.7,-r*0.7,r*1.4,r*1.4);
+    mctx.restore();
+  }
+  // start flag
+  dot(G.start.x,G.start.y,Math.max(2.6,cs*0.13),"#6b4a26","#e8dcc0");
+  // player: pulsing red pin
+  const px=ox+(G.px+0.5)*cs, py=oy+(G.py+0.5)*cs;
+  mctx.beginPath(); mctx.arc(px,py,cs*(0.34+0.08*Math.sin(now/300)),0,6.29);
+  mctx.fillStyle="rgba(228,87,46,.28)"; mctx.fill();
+  mctx.beginPath(); mctx.arc(px,py,Math.max(4,cs*0.22),0,6.29);
+  mctx.fillStyle="#e4572e"; mctx.fill();
+  mctx.strokeStyle="#fff7e6"; mctx.lineWidth=2.4; mctx.stroke();
+  // compass rose
+  const ccx=W-34, ccy=34;
+  mctx.save(); mctx.translate(ccx,ccy);
+  mctx.fillStyle="rgba(74,56,32,.85)";
+  mctx.font="700 13px Georgia,serif"; mctx.textAlign="center";
+  mctx.fillText("N",0,-16);
+  for(let i=0;i<4;i++){
+    mctx.save(); mctx.rotate(i*Math.PI/2);
+    mctx.beginPath(); mctx.moveTo(0,-15); mctx.lineTo(3.6,0); mctx.lineTo(-3.6,0);
+    mctx.closePath(); mctx.fillStyle=i?"rgba(74,56,32,.45)":"rgba(184,69,47,.9)"; mctx.fill();
+    mctx.restore();
+  }
+  mctx.restore();
+  // explored % — on a parchment pill so it reads over dark uncharted cells
+  const pct=Math.round(100*G.explored.size/(G.cols*G.rows));
+  const pctText=pct+"% charted";
+  mctx.font="600 15px 'Segoe UI',system-ui,sans-serif"; mctx.textAlign="left";
+  const pillW=mctx.measureText(pctText).width+22;
+  mctx.fillStyle="rgba(239,227,194,.93)";
+  rr(mctx,8,h-34,pillW,25,12); mctx.fill();
+  mctx.strokeStyle="rgba(74,56,32,.55)"; mctx.lineWidth=1.2;
+  rr(mctx,8,h-34,pillW,25,12); mctx.stroke();
+  mctx.fillStyle="#4a3820";
+  mctx.fillText(pctText,19,h-16);
+}
+
+/* ---------------- main loop ---------------- */
+let lastT=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+  if(G.state==="playing"){
+    if(!G.frozen) G.elapsed+=dt;
+    // movement tween
+    if(G.moving){
+      const m=G.moving; m.t+=dt/m.dur;
+      const t=clamp(m.t,0,1), e=t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+      G.px=lerp(m.fx,m.tx,e); G.py=lerp(m.fy,m.ty,e);
+      if(t>=1){ G.px=m.tx; G.py=m.ty; G.moving=null; arrive(); }
+    }
+    if(!G.moving&&G.state==="playing"){
+      if(G.queue.length){ tryMove(G.queue.shift()); }
+      else if(heldDirs.length){ tryMove(heldDirs[heldDirs.length-1]); }
+    }
+    if(Math.floor(G.elapsed)!==G.lastSecond) updateHUD();
+  }
+  if(G.bump>0) G.bump=Math.max(0,G.bump-dt*5);
+  if(G.targetMark){ G.targetMark.t+=dt; if(G.targetMark.t>0.95) G.targetMark=null; }
+  for(const p of G.particles){
+    p.t+=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=p.grav*dt; p.vx*=0.985;
+  }
+  G.particles=G.particles.filter(p=>p.t<p.life);
+  for(const f of G.floaters) f.t+=dt;
+  G.floaters=G.floaters.filter(f=>f.t<f.life);
+  draw(now);
+  drawMinimap(now);
+  requestAnimationFrame(loop);
+}
+
+/* ---------------- input ---------------- */
+const KEYMAP={ArrowUp:0,KeyW:0,ArrowRight:1,KeyD:1,ArrowDown:2,KeyS:2,ArrowLeft:3,KeyA:3};
+window.addEventListener("keydown",e=>{
+  // a focused button owns Enter/Space (native click) — don't advance the game
+  if((e.code==="Enter"||e.code==="Space")&&e.target&&e.target.closest&&e.target.closest("button")) return;
+  if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code)) e.preventDefault();
+  if(e.repeat) return;
+  if(e.code==="KeyM"){ toggleMute(); return; }
+  if(e.code==="KeyP"||e.code==="Escape"){
+    if(G.state==="playing"||G.state==="paused"){ togglePause(); sfx.ui(); }
+    return;
+  }
+  if(e.code==="KeyR"){
+    if(G.state==="playing"||G.state==="paused"||G.state==="win"){ restartDepth(); sfx.ui(); }
+    return;
+  }
+  if(e.code==="Enter"||e.code==="Space"){
+    if(G.state==="title"){ audio(); startRun(); return; }
+    if(G.state==="win"){ nextDepth(); return; }
+    if(G.state==="end"){ startRun((Math.random()*1e9)|0); return; }
+  }
+  const dir=KEYMAP[e.code];
+  if(dir!==undefined){
+    audio();
+    if(G.state==="title"){ startRun(); }
+    if(G.state==="playing"){
+      G.queue=[]; // manual control overrides click-path
+      if(!heldDirs.includes(dir)) heldDirs.push(dir);
+      tryMove(dir);
+    }
+  }
+});
+window.addEventListener("keyup",e=>{
+  const dir=KEYMAP[e.code];
+  if(dir!==undefined){
+    const i=heldDirs.indexOf(dir); if(i>=0) heldDirs.splice(i,1);
+    if(G.blockedDir===dir) G.blockedDir=-1;
+  }
+});
+window.addEventListener("blur",()=>{ heldDirs.length=0; });
+
+/* click / tap a charted cell to walk there */
+function cellFromEvent(e){
+  const r=canvas.getBoundingClientRect();
+  const mx=e.clientX-r.left, my=e.clientY-r.top;
+  const x=Math.floor((mx-view.ox)/view.cs), y=Math.floor((my-view.oy)/view.cs);
+  if(x<0||y<0||x>=G.cols||y>=G.rows) return null;
+  return {x,y};
+}
+let touchStart=null;
+canvas.addEventListener("pointerdown",e=>{
+  audio();
+  touchStart={x:e.clientX,y:e.clientY,t:performance.now()};
+});
+canvas.addEventListener("pointerup",e=>{
+  if(!touchStart||G.state!=="playing") { touchStart=null; return; }
+  const dx=e.clientX-touchStart.x, dy=e.clientY-touchStart.y;
+  const dist=Math.hypot(dx,dy);
+  touchStart=null;
+  if(dist>28){ // swipe
+    const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0);
+    G.queue=[]; tryMove(dir);
+    // queue a couple more steps so a swipe feels like a stride
+    G.queue.push(dir,dir);
+    return;
+  }
+  const cell=cellFromEvent(e);
+  if(!cell||(cell.x===G.player.x&&cell.y===G.player.y)) return;
+  const id=cell.y*G.cols+cell.x;
+  const charted=G.explored.has(id)||DIRS.some(d=>{
+    const nx=cell.x+d.x, ny=cell.y+d.y;
+    return nx>=0&&ny>=0&&nx<G.cols&&ny<G.rows&&G.explored.has(ny*G.cols+nx);
+  });
+  G.targetMark={x:cell.x,y:cell.y,t:0};
+  if(!charted){
+    toast("🧭 Uncharted — walk there first, then it's yours.");
+    sfx.locked(); return;
+  }
+  const path=bfsPath(G.player,cell,true);
+  if(path&&path.length){ G.queue=path; toast("Retracing your chart…"); }
+  else{ toast("🧭 No charted route there yet — walk it first."); sfx.locked(); }
+});
+
+/* D-pad (hold to keep walking) */
+document.querySelectorAll("#dpad button").forEach(btn=>{
+  const dir=parseInt(btn.dataset.dir,10);
+  const press=e=>{
+    e.preventDefault(); audio();
+    if(G.state==="title") startRun();
+    if(G.state!=="playing") return;
+    G.queue=[];
+    if(!heldDirs.includes(dir)) heldDirs.push(dir);
+    tryMove(dir);
+  };
+  const release=()=>{
+    const i=heldDirs.indexOf(dir); if(i>=0) heldDirs.splice(i,1);
+    if(G.blockedDir===dir) G.blockedDir=-1;
+  };
+  btn.addEventListener("pointerdown",press);
+  btn.addEventListener("pointerup",release);
+  btn.addEventListener("pointerleave",release);
+  btn.addEventListener("pointercancel",release);
+});
+
+/* buttons */
+function toggleMute(){
+  G.muted=!G.muted;
+  $("btnSound").textContent=G.muted?"♪ Sound off":"♪ Sound on";
+  if(!G.muted) sfx.ui();
+}
+const wire=(id,fn)=>$(id).addEventListener("click",e=>{ audio(); fn(); e.currentTarget.blur(); });
+wire("btnStart",()=>{ sfx.ui(); startRun(); });
+wire("btnResume",()=>togglePause(false));
+wire("btnPause",()=>{ if(G.state==="playing"||G.state==="paused") togglePause(); });
+wire("btnRestart",()=>{ if(G.state!=="title") restartDepth(); });
+wire("btnPauseRestart",()=>restartDepth());
+wire("btnSound",()=>toggleMute());
+wire("btnNew",()=>startRun((Math.random()*1e9)|0));
+wire("btnPauseNew",()=>startRun((Math.random()*1e9)|0));
+wire("btnWinNew",()=>startRun((Math.random()*1e9)|0));
+wire("btnNext",()=>nextDepth());
+wire("btnReplay",()=>restartDepth());
+wire("btnEnd",()=>endExpedition());
+wire("btnAgain",()=>startRun((Math.random()*1e9)|0));
+
+/* ---------------- screenshot / demo staging ----------------
+   ?shot=cover  title sheet over a generated maze
+   ?shot=play   mid-expedition: partway in, key held, map filling
+   ?shot=deep   a later depth, different palette, mostly charted
+   ?shot=win    depth-complete sheet with rating + stats
+   All deterministic for a given ?seed=N.                     */
+function stageShot(kind){
+  G.frozen=true;
+  if(kind==="cover"){
+    G.depth=1; generate(1);
+    // peek of exploration behind the sheet
+    const path=bfsPath(G.start,G.keyCell)||[];
+    let cur={x:G.start.x,y:G.start.y};
+    reveal(cur.x,cur.y,2.6);
+    for(const d of path.slice(0,Math.floor(path.length*0.55))){
+      cur={x:cur.x+DIRS[d].x,y:cur.y+DIRS[d].y};
+      G.trail.add(cur.y*G.cols+cur.x); reveal(cur.x,cur.y,2.4);
+    }
+    G.state="title"; showOverlay("ovTitle");
+    G.elapsed=0; G.steps=0; updateHUD(true);
+    return;
+  }
+  if(kind==="deep"){
+    G.depth=4; G.score=1850; G.scoreAtDepthStart=1850; G.depthsCleared=3;
+    generate(4);
+    stageMidRun(0.62,3,214,true,3.1);
+    G.state="playing"; showOverlay(null);
+    return;
+  }
+  if(kind==="win"){
+    G.depth=2; G.score=940; G.scoreAtDepthStart=940; G.depthsCleared=1;
+    generate(2);
+    stageMidRun(1,99,96,true,3.4); // all the way to the portal
+    G.player={x:G.exit.x,y:G.exit.y}; G.px=G.exit.x; G.py=G.exit.y;
+    G.state="playing"; showOverlay(null);
+    winDepth();               // fills the sheet with real stats
+    G.frozen=true;
+    return;
+  }
+  // default: play
+  G.depth=1; G.score=350; G.scoreAtDepthStart=0;
+  generate(1);
+  stageMidRun(0.46,2,83,true,2.5);
+  G.state="playing"; showOverlay(null);
+}
+function stageMidRun(fraction,starsToCollect,elapsed,haveKey,revealR){
+  // walk the true route start -> key -> portal, stop partway
+  const leg1=bfsPath(G.start,G.keyCell)||[];
+  const leg2=bfsPath(G.keyCell,G.exit)||[];
+  const route=leg1.concat(leg2);
+  const stopAt=clamp(Math.round(route.length*fraction),1,route.length);
+  let cur={x:G.start.x,y:G.start.y};
+  reveal(cur.x,cur.y,revealR);
+  for(let i=0;i<stopAt;i++){
+    const d=route[i];
+    cur={x:cur.x+DIRS[d].x,y:cur.y+DIRS[d].y};
+    G.trail.add(cur.y*G.cols+cur.x);
+    reveal(cur.x,cur.y,revealR);
+  }
+  // a few charted side-branches so the map looks lived-in
+  const rng=mulberry32(G.seedBase+G.depth*77);
+  for(let i=0;i<26;i++){
+    const cellsArr=[...G.explored];
+    const id=cellsArr[Math.floor(rng()*cellsArr.length)];
+    reveal(id%G.cols,Math.floor(id/G.cols),1.6);
+  }
+  // portal glimpsed on the chart
+  reveal(G.exit.x,G.exit.y,1.6);
+  G.player={x:cur.x,y:cur.y}; G.px=cur.x; G.py=cur.y; G.facing=1;
+  G.steps=stopAt+14;
+  G.elapsed=elapsed;
+  G.hasKey=!!haveKey;
+  let n=Math.min(starsToCollect,G.stars.length);
+  for(const s of G.stars){ if(n--<=0) break; s.got=true; G.starsGot++; }
+  if(G.hasKey) $("objective").innerHTML="Key in hand — escape through the <b>glowing portal</b>.";
+  updateHUD(true); updateChrome();
+}
+
+/* ---------------- boot ---------------- */
+resize();
+if(SHOT){
+  stageShot(SHOT);
+}else{
+  G.depth=1; generate(1);
+  G.state="title"; showOverlay("ovTitle");
+}
+updateChrome(); updateHUD(true);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
